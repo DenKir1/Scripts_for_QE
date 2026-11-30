@@ -95,15 +95,16 @@ def make_clean_legend(col_name: str) -> str:
 
 
 def load_pdos_dat(filepath: str) -> np.ndarray:
-    """Parse QE .dat / .pdos_tot files, handling merged fixed-width columns and '*******' overflows."""
-    token_re = re.compile(r"\*+|[+-]?(?:\d+\.?\d*|\.\d+)(?:[EeDd][+-]?\d+)?")
+    """Parse QE .dat / .pdos_tot files, skipping rows with '*******' overflows."""
+    token_re = re.compile(r"[+-]?(?:\d+\.?\d*|\.\d+)(?:[EeDd][+-]?\d+)?")
     rows = []
     expected_cols = None
 
     with open(filepath, "r", encoding="utf-8") as f:
         for line in f:
             s = line.strip()
-            if not s or s.startswith("#"):
+            # Пропускаем пустые строки, комментарии и строки с переполнением формата
+            if not s or s.startswith("#") or "*" in s:
                 continue
 
             raw_tokens = token_re.findall(s)
@@ -117,14 +118,11 @@ def load_pdos_dat(filepath: str) -> np.ndarray:
 
             parsed_row = []
             for col_i, tok in enumerate(raw_tokens):
-                if "*" in tok:
-                    parsed_row.append(0.0)
-                else:
-                    val = float(tok.replace("D", "E").replace("d", "e"))
-                    # Filter out fixed-width column-merging artifacts (> 5000 states/eV)
-                    if col_i > 0 and abs(val) > 5000.0:
-                        val = 0.0
-                    parsed_row.append(val)
+                val = float(tok.replace("D", "E").replace("d", "e"))
+                # Filter out fixed-width column-merging artifacts (> 5000 states/eV)
+                if col_i > 0 and abs(val) > 5000.0:
+                    val = 0.0
+                parsed_row.append(val)
             rows.append(parsed_row)
 
     return np.array(rows, dtype=np.float64)
